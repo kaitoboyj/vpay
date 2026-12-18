@@ -30,6 +30,8 @@
  */
 
 @theme inline {
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -73,6 +75,30 @@
 }
 
 :root {
+  --vpay-ink: oklch(0.23 0.035 160);
+  --vpay-ink-soft: oklch(0.34 0.035 160);
+  --vpay-paper: oklch(0.98 0.012 115);
+  --vpay-paper-deep: oklch(0.955 0.018 116);
+  --vpay-lime: oklch(0.88 0.19 124);
+  --vpay-green: oklch(0.59 0.15 153);
+  --vpay-green-deep: oklch(0.44 0.105 155);
+  --vpay-muted: oklch(0.55 0.025 153);
+  --vpay-line: oklch(0.91 0.018 120);
+  --vpay-white: oklch(0.995 0.004 115);
+  --vpay-coral: oklch(0.68 0.17 32);
+  --vpay-blue: oklch(0.66 0.11 225);
+  --color-vpay-ink: var(--vpay-ink);
+  --color-vpay-ink-soft: var(--vpay-ink-soft);
+  --color-vpay-paper: var(--vpay-paper);
+  --color-vpay-paper-deep: var(--vpay-paper-deep);
+  --color-vpay-lime: var(--vpay-lime);
+  --color-vpay-green: var(--vpay-green);
+  --color-vpay-green-deep: var(--vpay-green-deep);
+  --color-vpay-muted: var(--vpay-muted);
+  --color-vpay-line: var(--vpay-line);
+  --color-vpay-white: var(--vpay-white);
+  --color-vpay-coral: var(--vpay-coral);
+  --color-vpay-blue: var(--vpay-blue);
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
@@ -152,5 +178,188 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: "DM Sans", sans-serif;
   }
+}
+
+/* VPay app shell */
+.vpay-app { min-height: 100vh; background: var(--vpay-paper); color: var(--vpay-ink); }
+.vpay-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.vpay-sidebar { position: sticky; top: 0; height: 100vh; padding: 28px 17px 18px; border-right: 1px solid var(--vpay-line); background: var(--vpay-paper); display: flex; flex-direction: column; z-index: 20; }
+.vpay-brand { display: flex; align-items: center; gap: 11px; padding: 0 12px; color: var(--vpay-ink); text-decoration: none; }
+.vpay-brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: var(--vpay-lime); color: var(--vpay-ink); font: 700 20px/1 "Space Grotesk", sans-serif; letter-spacing: -2px; padding-right: 2px; }
+.vpay-brand-name { font: 700 21px/1 "Space Grotesk", sans-serif; letter-spacing: -1px; }
+.vpay-brand-name span { color: var(--vpay-green); }
+.vpay-sidebar-label { padding: 0 13px; margin: 37px 0 11px; color: var(--vpay-muted); font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.vpay-nav { display: grid; gap: 5px; }
+.vpay-nav-button { width: 100%; display: flex; align-items: center; gap: 13px; padding: 11px 13px; border: 0; border-radius: 12px; background: transparent; color: var(--vpay-muted); text-align: left; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .16s ease, color .16s ease, transform .16s ease; }
+.vpay-nav-button:hover { background: var(--vpay-paper-deep); color: var(--vpay-ink); transform: translateX(2px); }
+.vpay-nav-button.is-active { color: var(--vpay-ink); background: var(--vpay-lime); }
+.vpay-nav-icon { width: 19px; height: 19px; stroke-width: 1.8; }
+.vpay-sidebar-bottom { margin-top: auto; }
+.vpay-help-card { padding: 16px; border: 1px solid var(--vpay-line); border-radius: 17px; background: var(--vpay-white); }
+.vpay-help-icon { width: 33px; height: 33px; display: grid; place-items: center; border-radius: 11px; background: var(--vpay-paper-deep); color: var(--vpay-green-deep); }
+.vpay-help-card strong { display: block; margin-top: 12px; font-size: 12px; }
+.vpay-help-card p { margin: 5px 0 12px; color: var(--vpay-muted); font-size: 11px; line-height: 1.55; }
+.vpay-help-link { display: inline-flex; gap: 6px; align-items: center; color: var(--vpay-green-deep); font-size: 11px; font-weight: 700; text-decoration: none; }
+.vpay-main { width: min(100%, 1380px); margin: 0 auto; padding: 0 42px 44px; }
+.vpay-topbar { height: 87px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--vpay-line); }
+.vpay-location { display: flex; align-items: center; gap: 8px; color: var(--vpay-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.vpay-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--vpay-green); box-shadow: 0 0 0 4px color-mix(in oklab, var(--vpay-green) 14%, transparent); }
+.vpay-top-actions { display: flex; align-items: center; gap: 11px; }
+.vpay-plain-icon { width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid var(--vpay-line); border-radius: 12px; background: var(--vpay-white); color: var(--vpay-ink-soft); cursor: pointer; transition: background .16s ease, transform .16s ease; }
+.vpay-plain-icon:hover { background: var(--vpay-paper-deep); transform: translateY(-1px); }
+.vpay-profile-trigger { display: flex; align-items: center; gap: 10px; padding: 4px 7px 4px 4px; border: 1px solid var(--vpay-line); border-radius: 14px; background: var(--vpay-white); color: var(--vpay-ink); cursor: pointer; }
+.vpay-profile-copy { text-align: left; padding-right: 5px; }
+.vpay-profile-copy strong { display: block; font-size: 11px; line-height: 1.3; }
+.vpay-profile-copy span { display: block; margin-top: 2px; color: var(--vpay-muted); font-size: 10px; }
+.vpay-avatar { width: 33px; height: 33px; flex: 0 0 33px; display: grid; place-items: center; overflow: hidden; border-radius: 11px; background: var(--vpay-green-deep); color: var(--vpay-lime); font: 700 12px/1 "Space Grotesk", sans-serif; }
+.vpay-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.vpay-welcome { padding: 31px 0 22px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.vpay-eyebrow { margin: 0 0 7px; color: var(--vpay-muted); font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.vpay-welcome h1 { margin: 0; font: 600 clamp(24px, 2.4vw, 33px)/1.16 "Space Grotesk", sans-serif; letter-spacing: -1.5px; }
+.vpay-welcome p:last-child { margin: 8px 0 0; color: var(--vpay-muted); font-size: 13px; }
+.vpay-preview-pill { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid color-mix(in oklab, var(--vpay-coral) 24%, transparent); border-radius: 999px; background: color-mix(in oklab, var(--vpay-coral) 8%, white); color: oklch(0.43 0.11 32); font-size: 10px; font-weight: 700; }
+.vpay-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(285px, .92fr); align-items: start; gap: 20px; }
+.vpay-column { display: grid; gap: 20px; min-width: 0; }
+.vpay-card { min-width: 0; border: 1px solid var(--vpay-line); border-radius: 20px; background: var(--vpay-white); box-shadow: 0 5px 16px color-mix(in oklab, var(--vpay-ink) 3%, transparent); }
+.vpay-balance-card { position: relative; overflow: hidden; min-height: 264px; padding: 24px 25px 20px; border: 0; border-radius: 21px; color: var(--vpay-white); background: radial-gradient(ellipse at 92% 10%, color-mix(in oklab, var(--vpay-green) 48%, transparent), transparent 37%), linear-gradient(128deg, oklch(0.27 0.065 158), oklch(0.34 0.09 155)); box-shadow: 0 15px 34px color-mix(in oklab, var(--vpay-green-deep) 18%, transparent); }
+.vpay-balance-card::after { content: ""; position: absolute; width: 280px; height: 280px; right: -85px; bottom: -198px; border: 1px solid color-mix(in oklab, var(--vpay-lime) 30%, transparent); border-radius: 50%; box-shadow: 0 0 0 26px color-mix(in oklab, var(--vpay-lime) 4%, transparent), 0 0 0 52px color-mix(in oklab, var(--vpay-lime) 3%, transparent); pointer-events: none; }
+.vpay-balance-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+.vpay-balance-label { display: flex; align-items: center; gap: 8px; color: color-mix(in oklab, white 75%, transparent); font-size: 10px; font-weight: 700; letter-spacing: .13em; }
+.vpay-demo-tag { padding: 5px 8px; border-radius: 999px; background: color-mix(in oklab, white 11%, transparent); color: var(--vpay-lime); font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.vpay-balance-total { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; margin: 16px 0 6px; font: 600 clamp(32px, 4vw, 43px)/1 "Space Grotesk", sans-serif; letter-spacing: -1.8px; }
+.vpay-balance-total button { display: grid; place-items: center; border: 0; background: transparent; color: color-mix(in oklab, white 70%, transparent); cursor: pointer; }
+.vpay-balance-sub { position: relative; z-index: 1; color: color-mix(in oklab, white 61%, transparent); font-size: 11px; }
+.vpay-balance-chart { position: relative; z-index: 1; width: 100%; height: 69px; margin: 14px 0 0; display: block; overflow: visible; }
+.vpay-balance-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; color: color-mix(in oklab, white 68%, transparent); font-size: 9px; letter-spacing: .05em; }
+.vpay-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+.vpay-section-head h2 { margin: 0; font: 600 16px/1.2 "Space Grotesk", sans-serif; letter-spacing: -.3px; }
+.vpay-section-head p { margin: 4px 0 0; color: var(--vpay-muted); font-size: 10px; }
+.vpay-text-button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: var(--vpay-green-deep); font-size: 10px; font-weight: 700; cursor: pointer; }
+.vpay-quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.vpay-quick-action { display: grid; justify-items: center; gap: 8px; padding: 15px 6px 12px; border: 1px solid var(--vpay-line); border-radius: 16px; background: var(--vpay-white); color: var(--vpay-ink); font-size: 10px; font-weight: 700; cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.vpay-quick-action:hover { transform: translateY(-3px); border-color: color-mix(in oklab, var(--vpay-green) 36%, var(--vpay-line)); background: color-mix(in oklab, var(--vpay-lime) 11%, white); }
+.vpay-quick-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: var(--vpay-paper-deep); color: var(--vpay-green-deep); }
+.vpay-quick-action:nth-child(2) .vpay-quick-icon { background: color-mix(in oklab, var(--vpay-blue) 13%, white); color: var(--vpay-blue); }
+.vpay-quick-action:nth-child(3) .vpay-quick-icon { background: color-mix(in oklab, var(--vpay-lime) 30%, white); }
+.vpay-quick-action:nth-child(4) .vpay-quick-icon { background: color-mix(in oklab, var(--vpay-coral) 11%, white); color: var(--vpay-coral); }
+.vpay-transaction-card { padding: 20px 21px 5px; }
+.vpay-transaction-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 11px; padding: 13px 0; border-top: 1px solid var(--vpay-line); }
+.vpay-transaction-icon { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 13px; background: var(--vpay-paper-deep); color: var(--vpay-ink-soft); }
+.vpay-transaction-icon.income { background: color-mix(in oklab, var(--vpay-green) 12%, white); color: var(--vpay-green-deep); }
+.vpay-transaction-info { min-width: 0; }
+.vpay-transaction-info strong { display: block; overflow: hidden; color: var(--vpay-ink); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.vpay-transaction-info span { display: block; margin-top: 3px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-transaction-amount { text-align: right; white-space: nowrap; }
+.vpay-transaction-amount strong { display: block; color: var(--vpay-ink); font-size: 11px; font-weight: 700; }
+.vpay-transaction-amount span { display: block; margin-top: 3px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-asset-card { padding: 20px 20px 14px; }
+.vpay-asset-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--vpay-line); }
+.vpay-coin { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: oklch(0.94 0.04 298); color: oklch(0.44 0.13 298); font-size: 17px; font-weight: 700; }
+.vpay-coin.usdc { background: oklch(0.94 0.035 225); color: oklch(0.52 0.12 225); font-size: 12px; }
+.vpay-asset-name strong,.vpay-asset-value strong { display: block; font-size: 11px; }
+.vpay-asset-name span,.vpay-asset-value span { display: block; margin-top: 3px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-asset-value { text-align: right; white-space: nowrap; }
+.vpay-change { padding: 5px 7px; border-radius: 7px; background: color-mix(in oklab, var(--vpay-green) 11%, white); color: var(--vpay-green-deep); font-size: 9px; font-weight: 700; }
+.vpay-mini-card { position: relative; overflow: hidden; min-height: 187px; padding: 19px; border: 0; border-radius: 19px; color: var(--vpay-white); background: linear-gradient(135deg, oklch(0.31 0.06 158), oklch(0.43 0.105 153)); }
+.vpay-mini-card::after { content: ""; position: absolute; width: 170px; height: 170px; right: -68px; top: -98px; border: 1px solid color-mix(in oklab, var(--vpay-lime) 46%, transparent); border-radius: 50%; box-shadow: 0 0 0 17px color-mix(in oklab, var(--vpay-lime) 6%, transparent), 0 0 0 34px color-mix(in oklab, var(--vpay-lime) 4%, transparent); }
+.vpay-mini-card-top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; font-size: 10px; }
+.vpay-mini-card-chip { width: 29px; height: 22px; margin-top: 20px; border: 1px solid color-mix(in oklab, white 36%, transparent); border-radius: 6px; background: color-mix(in oklab, white 10%, transparent); }
+.vpay-mini-card-number { position: relative; z-index: 1; margin-top: 13px; font: 500 14px/1 "Space Grotesk", sans-serif; letter-spacing: .11em; }
+.vpay-mini-card-bottom { position: relative; z-index: 1; display: flex; align-items: end; justify-content: space-between; margin-top: 16px; color: color-mix(in oklab, white 80%, transparent); font-size: 8px; text-transform: uppercase; letter-spacing: .08em; }
+.vpay-mini-card-bottom strong { display: block; margin-top: 4px; color: white; font-size: 9px; }
+.vpay-verify-card { padding: 19px; border: 1px solid color-mix(in oklab, var(--vpay-coral) 21%, var(--vpay-line)); border-radius: 19px; background: color-mix(in oklab, var(--vpay-coral) 5%, var(--vpay-white)); }
+.vpay-verify-top { display: flex; align-items: center; gap: 10px; }
+.vpay-verify-icon { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 13px; background: color-mix(in oklab, var(--vpay-coral) 13%, white); color: var(--vpay-coral); }
+.vpay-verify-top strong { font-size: 11px; }
+.vpay-verify-top span { display: block; margin-top: 3px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-verify-card p { margin: 12px 0; color: var(--vpay-muted); font-size: 10px; line-height: 1.55; }
+.vpay-verify-button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px; border: 0; border-radius: 11px; background: var(--vpay-ink); color: var(--vpay-white); font-size: 10px; font-weight: 700; cursor: pointer; }
+.vpay-disclaimer { margin: -4px 0 0; color: var(--vpay-muted); text-align: center; font-size: 9px; line-height: 1.5; }
+.vpay-notice { position: fixed; right: 24px; bottom: 23px; z-index: 80; width: min(390px, calc(100vw - 32px)); display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 10px; padding: 14px; border: 1px solid var(--vpay-line); border-radius: 15px; background: var(--vpay-white); color: var(--vpay-ink); box-shadow: 0 18px 50px color-mix(in oklab, var(--vpay-ink) 16%, transparent); font-size: 11px; line-height: 1.5; }
+.vpay-notice-icon { color: var(--vpay-green-deep); }
+.vpay-notice-close { display: grid; place-items: center; padding: 2px; border: 0; background: transparent; color: var(--vpay-muted); cursor: pointer; }
+.vpay-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; overflow: auto; padding: 20px; background: color-mix(in oklab, var(--vpay-ink) 43%, transparent); backdrop-filter: blur(7px); }
+.vpay-modal { width: min(100%, 480px); max-height: min(90vh, 790px); overflow: auto; padding: 23px; border: 1px solid color-mix(in oklab, white 66%, transparent); border-radius: 23px; background: var(--vpay-paper); box-shadow: 0 25px 90px color-mix(in oklab, var(--vpay-ink) 26%, transparent); animation: vpay-rise .2s ease-out; }
+@keyframes vpay-rise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.vpay-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.vpay-modal-header h2 { margin: 0; font: 600 21px/1.2 "Space Grotesk", sans-serif; letter-spacing: -.7px; }
+.vpay-modal-header p { margin: 6px 0 0; color: var(--vpay-muted); font-size: 11px; line-height: 1.5; }
+.vpay-modal-close { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--vpay-line); border-radius: 11px; background: var(--vpay-white); color: var(--vpay-ink-soft); cursor: pointer; }
+.vpay-field { display: grid; gap: 7px; margin-top: 13px; }
+.vpay-field label { color: var(--vpay-ink-soft); font-size: 10px; font-weight: 700; }
+.vpay-field input { width: 100%; min-height: 43px; padding: 0 12px; border: 1px solid var(--vpay-line); border-radius: 11px; outline: none; background: var(--vpay-white); color: var(--vpay-ink); font: 500 12px/1.3 "DM Sans", sans-serif; transition: box-shadow .15s ease, border-color .15s ease; }
+.vpay-field input:focus { border-color: var(--vpay-green); box-shadow: 0 0 0 3px color-mix(in oklab, var(--vpay-green) 15%, transparent); }
+.vpay-field input::placeholder { color: color-mix(in oklab, var(--vpay-muted) 65%, white); }
+.vpay-modal-footnote { margin: 12px 0 0; color: var(--vpay-muted); font-size: 10px; line-height: 1.55; }
+.vpay-primary-button { width: 100%; min-height: 45px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--vpay-ink); color: var(--vpay-white); font: 700 11px/1.2 "DM Sans", sans-serif; cursor: pointer; transition: background .15s ease, transform .15s ease; }
+.vpay-primary-button:hover { background: var(--vpay-green-deep); transform: translateY(-1px); }
+.vpay-secondary-button { width: 100%; min-height: 43px; display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 9px; padding: 9px 13px; border: 1px solid #747775; border-radius: 12px; background: #fff; color: #1f1f1f; font: 500 12px/1.2 "DM Sans", sans-serif; cursor: pointer; }
+.vpay-lovable-button { border-color: var(--vpay-line); background: var(--vpay-white); color: var(--vpay-ink); }
+.vpay-auth-divider { display: flex; align-items: center; gap: 11px; margin: 17px 0 5px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-auth-divider::before,.vpay-auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--vpay-line); }
+.vpay-switch-auth { width: 100%; margin-top: 15px; border: 0; background: transparent; color: var(--vpay-green-deep); font-size: 10px; font-weight: 700; cursor: pointer; }
+.vpay-auth-error { margin: 12px 0 0; padding: 9px 11px; border: 1px solid color-mix(in oklab, var(--vpay-coral) 24%, transparent); border-radius: 10px; background: color-mix(in oklab, var(--vpay-coral) 8%, white); color: oklch(0.43 0.11 32); font-size: 10px; line-height: 1.5; }
+.vpay-auth-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; color: var(--vpay-ink); font: 700 16px/1 "Space Grotesk", sans-serif; }
+.vpay-auth-brand .vpay-brand-mark { width: 29px; height: 29px; border-radius: 10px; font-size: 17px; }
+.vpay-modal-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--vpay-paper-deep); }
+.vpay-modal-tab { flex: 1; padding: 9px; border: 0; border-radius: 9px; background: transparent; color: var(--vpay-muted); font-size: 10px; font-weight: 700; cursor: pointer; }
+.vpay-modal-tab.is-active { background: var(--vpay-white); color: var(--vpay-ink); box-shadow: 0 2px 6px color-mix(in oklab, var(--vpay-ink) 7%, transparent); }
+.vpay-mode-note { margin: 13px 0 0; padding: 10px 11px; border: 1px solid var(--vpay-line); border-radius: 11px; background: var(--vpay-white); color: var(--vpay-muted); font-size: 9px; line-height: 1.55; }
+.vpay-wallet-option { width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; margin-top: 10px; padding: 14px; border: 1px solid var(--vpay-line); border-radius: 15px; background: var(--vpay-white); color: var(--vpay-ink); text-align: left; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+.vpay-wallet-option:hover { border-color: var(--vpay-green); transform: translateY(-1px); }
+.vpay-wallet-option-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 13px; background: var(--vpay-paper-deep); color: var(--vpay-green-deep); }
+.vpay-wallet-option strong { display: block; font-size: 11px; }
+.vpay-wallet-option span { display: block; margin-top: 4px; color: var(--vpay-muted); font-size: 9px; }
+.vpay-wallet-warning { display: flex; align-items: start; gap: 9px; margin-top: 13px; padding: 11px; border: 1px solid color-mix(in oklab, var(--vpay-coral) 23%, transparent); border-radius: 12px; background: color-mix(in oklab, var(--vpay-coral) 6%, white); color: oklch(0.43 0.11 32); font-size: 9px; line-height: 1.55; }
+.vpay-pair { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 9px; margin: 14px 0; }
+.vpay-pair-box { padding: 12px; border: 1px solid var(--vpay-line); border-radius: 13px; background: var(--vpay-white); }
+.vpay-pair-box span { display: block; color: var(--vpay-muted); font-size: 9px; }
+.vpay-pair-box strong { display: block; margin-top: 6px; font: 600 14px/1.2 "Space Grotesk", sans-serif; }
+.vpay-swap-estimate { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border-radius: 11px; background: var(--vpay-paper-deep); color: var(--vpay-ink-soft); font-size: 10px; }
+.vpay-profile-status { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 999px; background: color-mix(in oklab, var(--vpay-coral) 10%, white); color: oklch(0.43 0.11 32); font-size: 9px; font-weight: 700; }
+.vpay-mobile-bottom { display: none; }
+@media (max-width: 1100px) {
+  .vpay-main { padding-right: 25px; padding-left: 25px; }
+  .vpay-dashboard-grid { grid-template-columns: minmax(0,1.35fr) minmax(260px,.9fr); gap: 15px; }
+  .vpay-column { gap: 15px; }
+}
+@media (max-width: 850px) {
+  .vpay-layout { display: block; }
+  .vpay-sidebar { position: fixed; inset: 0 auto 0 0; width: 245px; height: 100dvh; transform: translateX(-105%); transition: transform .2s ease; box-shadow: 12px 0 36px color-mix(in oklab, var(--vpay-ink) 12%, transparent); }
+  .vpay-sidebar.mobile-open { transform: translateX(0); }
+  .vpay-main { padding: 0 23px 105px; }
+  .vpay-dashboard-grid { grid-template-columns: minmax(0, 1fr) minmax(250px, .78fr); }
+  .vpay-mobile-bottom { position: fixed; inset: auto 0 0; z-index: 25; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 9px 10px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--vpay-line); background: color-mix(in oklab, var(--vpay-paper) 94%, transparent); backdrop-filter: blur(18px); }
+  .vpay-mobile-nav { display: grid; justify-items: center; gap: 4px; padding: 4px 1px; border: 0; background: transparent; color: var(--vpay-muted); font-size: 8px; font-weight: 700; cursor: pointer; }
+  .vpay-mobile-nav.is-active { color: var(--vpay-green-deep); }
+  .vpay-mobile-nav svg { width: 19px; height: 19px; }
+  .vpay-menu-trigger { display: grid !important; }
+}
+@media (max-width: 650px) {
+  .vpay-main { padding: 0 15px 100px; }
+  .vpay-topbar { height: 68px; }
+  .vpay-location { font-size: 9px; }
+  .vpay-top-actions { gap: 7px; }
+  .vpay-plain-icon { width: 35px; height: 35px; }
+  .vpay-profile-trigger { padding: 3px; border: 0; background: transparent; }
+  .vpay-profile-copy,.vpay-profile-trigger > svg { display: none; }
+  .vpay-welcome { align-items: flex-start; flex-direction: column; padding: 24px 0 16px; gap: 13px; }
+  .vpay-welcome h1 { font-size: 27px; }
+  .vpay-welcome p:last-child { font-size: 11px; }
+  .vpay-dashboard-grid { grid-template-columns: 1fr; gap: 14px; }
+  .vpay-column { gap: 14px; }
+  .vpay-balance-card { min-height: 246px; padding: 20px; }
+  .vpay-quick-actions { gap: 7px; }
+  .vpay-quick-action { padding: 12px 3px 10px; gap: 7px; font-size: 9px; }
+  .vpay-quick-icon { width: 37px; height: 37px; }
+  .vpay-transaction-card { padding: 17px 15px 4px; }
+  .vpay-asset-card { padding: 17px 15px 12px; }
+  .vpay-preview-pill { font-size: 9px; }
+  .vpay-overlay { align-items: end; padding: 10px; }
+  .vpay-modal { max-height: 88dvh; padding: 19px; border-radius: 21px 21px 16px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vpay-app *, .vpay-app *::before, .vpay-app *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
