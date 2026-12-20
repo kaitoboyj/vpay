@@ -33,7 +33,7 @@ const transactions = [
 function VPay() {
   const [modal, setModal] = useState<Modal>(null);
   const [authMode, setAuthMode] = useState<"sign-in" | "sign-up">("sign-in");
-  const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
+  const [user, setUser] = useState<{ id: string; email: string | undefined } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [balanceShown, setBalanceShown] = useState(true);
   const [notice, setNotice] = useState("");
