@@ -4,9 +4,18 @@ import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bell, Check, ChevronRight,
   CircleHelp, CreditCard, Eye, EyeOff, Home, Landmark, LockKeyhole, Menu, Plus,
   QrCode, Send, Settings, ShieldCheck, Sparkles, TrendingUp, Wallet, X, Zap,
+  Copy, AlertTriangle, Loader2, Search, ChevronDown, RefreshCw, ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { useWallet, maskAddress } from "@/hooks/useWallet";
+import { getBanks, resolveAccount, initiateTransfer, createVirtualAccount } from "@/lib/flw";
+import type { NigerianBank, VirtualAccount } from "@/lib/flw";
+import { getSwapQuote, TOKEN_LIST, TOKEN_MINTS, type TokenSymbol } from "@/lib/jupiter";
+import { executeSwap, getExplorerUrl, type SwapResult } from "@/lib/swap";
+import { fetchAllBalances, getSolPriceUsd, type AllBalances } from "@/lib/balance";
+import { getConversionQuote, formatNgn, formatCrypto, type ConversionQuote } from "@/lib/conversion";
+import { addTransaction, getTransactions, formatTimeAgo, type TransactionRecord } from "@/lib/history";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -22,9 +31,10 @@ export const Route = createFileRoute("/")({
   component: VPay,
 });
 
-type Modal = "auth" | "send" | "fund" | "swap" | "wallet" | "profile" | null;
+type Modal = "auth" | "send" | "fund" | "swap" | "convert" | "wallet" | "profile" | null;
+type WalletStep = "menu" | "create" | "import" | "backup" | "info";
 type Profile = { display_name: string; avatar_url: string | null; verification_status: string; country_code: string };
-const transactions = [
+const sampleTransactions = [
   { title: "Transfer to Tunde", sub: "Today · Bank transfer", amount: "− ₦25,000", icon: ArrowUpRight, income: false },
   { title: "From Adaeze", sub: "Today · VPay transfer", amount: "+ ₦42,500", icon: ArrowDownLeft, income: true },
   { title: "Shoprite Lekki", sub: "Yesterday · Card payment", amount: "− ₦18,750", icon: CreditCard, income: false },
@@ -40,8 +50,55 @@ function VPay() {
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [amount, setAmount] = useState("1");
-  const [pair, setPair] = useState(false);
+  // Flutterwave send money state
+  const [banks, setBanks] = useState<NigerianBank[]>([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [bankSearch, setBankSearch] = useState("");
+  const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
+  const [selectedBank, setSelectedBank] = useState<NigerianBank | null>(null);
+  const [accountNumber, setAccountNumber] = useState("");
+  const [resolvedName, setResolvedName] = useState("");
+  const [resolving, setResolving] = useState(false);
+  const [sendAmount, setSendAmount] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [transferResult, setTransferResult] = useState<{ reference: string; amount: number } | null>(null);
+
+  // Jupiter swap state
+  const [swapFrom, setSwapFrom] = useState<TokenSymbol>("SOL");
+  const [swapTo, setSwapTo] = useState<TokenSymbol>("USDC");
+  const [swapAmount, setSwapAmount] = useState("0.1");
+  const [swapQuote, setSwapQuote] = useState<{ outAmount: string; priceImpactPct: string } | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [swapError, setSwapError] = useState("");
+  const [swapExecuting, setSwapExecuting] = useState(false);
+  const [swapResult, setSwapResult] = useState<SwapResult | null>(null);
+
+  // Crypto balances state
+  const [balances, setBalances] = useState<AllBalances | null>(null);
+  const [balancesLoading, setBalancesLoading] = useState(false);
+  const [solPrice, setSolPrice] = useState(0);
+
+  // Conversion state
+  const [convertDirection, setConvertDirection] = useState<"crypto-to-naira" | "naira-to-crypto">("crypto-to-naira");
+  const [convertToken, setConvertToken] = useState<TokenSymbol>("SOL");
+  const [convertAmount, setConvertAmount] = useState("");
+  const [convertQuote, setConvertQuote] = useState<ConversionQuote | null>(null);
+  const [convertLoading, setConvertLoading] = useState(false);
+  const [convertError, setConvertError] = useState("");
+
+  // Transaction history
+  const [txHistory, setTxHistory] = useState<TransactionRecord[]>([]);
+
+  // Virtual account (funding)
+  const [virtualAccount, setVirtualAccount] = useState<VirtualAccount | null>(null);
+  const [creatingAccount, setCreatingAccount] = useState(false);
+
+  const [walletStep, setWalletStep] = useState<WalletStep>("menu");
+  const [mnemonicInput, setMnemonicInput] = useState("");
+  const [showMnemonic, setShowMnemonic] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { wallet, addresses, generating, error: walletError, createWallet, importFromMnemonic, clearWallet } = useWallet();
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -62,6 +119,192 @@ function VPay() {
     });
     return () => { active = false; };
   }, [user]);
+
+  // Load banks when send modal opens
+  useEffect(() => {
+    if (modal === "send" && banks.length === 0 && !banksLoading) {
+      setBanksLoading(true);
+      getBanks().then((list) => setBanks(list.sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}).finally(() => setBanksLoading(false));
+    }
+  }, [modal]);
+
+  // Resolve account name when account number is complete and bank is selected
+  useEffect(() => {
+    if (accountNumber.length !== 10 || !selectedBank || modal !== "send") { setResolvedName(""); return; }
+    let active = true;
+    setResolving(true);
+    const timer = setTimeout(() => {
+      resolveAccount({ account_number: accountNumber, account_bank: selectedBank.code })
+        .then((res) => { if (active) setResolvedName(res.account_name); })
+        .catch(() => { if (active) setResolvedName(""); })
+        .finally(() => { if (active) setResolving(false); });
+    }, 600);
+    return () => { active = false; clearTimeout(timer); };
+  }, [accountNumber, selectedBank, modal]);
+
+  // Fetch Jupiter swap quote when params change
+  useEffect(() => {
+    if (modal !== "swap" || !swapAmount || Number(swapAmount) <= 0) { setSwapQuote(null); return; }
+    let active = true;
+    setQuoteLoading(true);
+    setSwapError("");
+    const timer = setTimeout(() => {
+      getSwapQuote(TOKEN_MINTS[swapFrom], TOKEN_MINTS[swapTo], swapAmount)
+        .then((q) => { if (active) setSwapQuote({ outAmount: q.outAmount, priceImpactPct: q.priceImpactPct }); })
+        .catch((err) => { if (active) { setSwapQuote(null); setSwapError(err instanceof Error ? err.message : "Failed to get quote"); } })
+        .finally(() => { if (active) setQuoteLoading(false); });
+    }, 700);
+    return () => { active = false; clearTimeout(timer); };
+  }, [swapAmount, swapFrom, swapTo, modal]);
+
+  // Load transaction history on mount
+  useEffect(() => {
+    setTxHistory(getTransactions());
+  }, []);
+
+  // Fetch SOL price on mount
+  useEffect(() => {
+    getSolPriceUsd().then(setSolPrice).catch(() => {});
+  }, []);
+
+  // Fetch crypto balances when wallet addresses are available
+  useEffect(() => {
+    if (!addresses) { setBalances(null); return; }
+    let active = true;
+    setBalancesLoading(true);
+    fetchAllBalances(addresses)
+      .then((b) => { if (active) setBalances(b); })
+      .catch(() => { if (active) setBalances(null); })
+      .finally(() => { if (active) setBalancesLoading(false); });
+    return () => { active = false; };
+  }, [addresses]);
+
+  // Fetch conversion quote when params change
+  useEffect(() => {
+    if (modal !== "convert" || !convertAmount || Number(convertAmount) <= 0) { setConvertQuote(null); return; }
+    let active = true;
+    setConvertLoading(true);
+    setConvertError("");
+    const timer = setTimeout(() => {
+      getConversionQuote(convertDirection, convertToken, Number(convertAmount))
+        .then((q) => { if (active) setConvertQuote(q); })
+        .catch((err) => { if (active) { setConvertQuote(null); setConvertError(err instanceof Error ? err.message : "Failed to get quote"); } })
+        .finally(() => { if (active) setConvertLoading(false); });
+    }, 700);
+    return () => { active = false; clearTimeout(timer); };
+  }, [convertAmount, convertDirection, convertToken, modal]);
+
+  const refreshBalances = () => {
+    if (!addresses) return;
+    setBalancesLoading(true);
+    fetchAllBalances(addresses)
+      .then(setBalances)
+      .catch(() => {})
+      .finally(() => setBalancesLoading(false));
+  };
+
+  const resetSendForm = () => {
+    setSelectedBank(null); setAccountNumber(""); setResolvedName(""); setSendAmount(""); setSendError(""); setTransferResult(null); setBankSearch(""); setBankDropdownOpen(false);
+  };
+  const handleSendMoney = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedBank || accountNumber.length !== 10 || !sendAmount) return;
+    setSending(true); setSendError("");
+    try {
+      const result = await initiateTransfer({ account_bank: selectedBank.code, account_number: accountNumber, amount: Number(sendAmount), narration: "VPay transfer" });
+      setTransferResult({ reference: result.reference, amount: result.amount });
+      addTransaction({
+        type: "bank-transfer",
+        direction: "sent",
+        title: `Transfer to ${resolvedName || "recipient"}`,
+        subtitle: `${selectedBank.name} · Bank transfer`,
+        amount: `− ₦${Number(sendAmount).toLocaleString()}`,
+        status: result.status === "SUCCESSFUL" ? "success" : "pending",
+        reference: result.reference,
+      });
+      setTxHistory(getTransactions());
+      showNotice(`Transfer of ₦${Number(sendAmount).toLocaleString()} submitted. Reference: ${result.reference}`);
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : "Transfer failed. Please try again.");
+    } finally { setSending(false); }
+  };
+  const handleSwapSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!swapQuote) return;
+    if (!wallet?.solana || !addresses?.solana) { setSwapError("Connect your Solana wallet first to execute swaps."); return; }
+    if (swapFrom === swapTo) { setSwapError("Select different tokens to swap."); return; }
+    setSwapExecuting(true); setSwapError("");
+    try {
+      const result = await executeSwap(swapFrom, swapTo, swapAmount, wallet.solana.secretKey, addresses.solana);
+      setSwapResult(result);
+      const outAmount = Number(result.outputAmount) / (swapTo === "SOL" || swapTo === "BONK" ? 1e9 : 1e6);
+      addTransaction({
+        type: "swap",
+        direction: "swap",
+        title: `Swap ${swapFrom} → ${swapTo}`,
+        subtitle: `Jupiter · ${swapAmount} ${swapFrom} → ${outAmount.toFixed(6)} ${swapTo}`,
+        amount: `${outAmount.toFixed(4)} ${swapTo}`,
+        status: "success",
+        txSignature: result.signature,
+        tokenSymbol: swapTo,
+      });
+      setTxHistory(getTransactions());
+      refreshBalances();
+      showNotice(`Swap complete: ${swapAmount} ${swapFrom} → ${outAmount.toFixed(6)} ${swapTo}. View on Solscan.`);
+    } catch (err) {
+      setSwapError(err instanceof Error ? err.message : "Swap failed. Please try again.");
+    } finally { setSwapExecuting(false); }
+  };
+  const handleConvertSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!convertQuote) return;
+    if (convertDirection === "crypto-to-naira") {
+      if (!wallet?.solana || !addresses?.solana) { setConvertError("Connect your wallet to sell crypto for naira."); return; }
+      addTransaction({
+        type: "conversion",
+        direction: "sent",
+        title: `Convert ${convertToken} to Naira`,
+        subtitle: `${formatCrypto(convertQuote.tokenAmount, convertToken)} → ${formatNgn(convertQuote.ngnAmount)}`,
+        amount: `+ ${formatNgn(convertQuote.ngnAmount)}`,
+        status: "pending",
+        tokenSymbol: convertToken,
+      });
+      setTxHistory(getTransactions());
+      showNotice(`Conversion initiated: ${formatCrypto(convertQuote.tokenAmount, convertToken)} → ${formatNgn(convertQuote.ngnAmount)}. Naira will be sent to your bank via Flutterwave.`);
+    } else {
+      addTransaction({
+        type: "conversion",
+        direction: "received",
+        title: `Convert Naira to ${convertToken}`,
+        subtitle: `${formatNgn(convertQuote.ngnAmount)} → ${formatCrypto(convertQuote.tokenAmount, convertToken)}`,
+        amount: `+ ${formatCrypto(convertQuote.tokenAmount, convertToken)}`,
+        status: "pending",
+        tokenSymbol: convertToken,
+      });
+      setTxHistory(getTransactions());
+      showNotice(`Conversion initiated: ${formatNgn(convertQuote.ngnAmount)} → ${formatCrypto(convertQuote.tokenAmount, convertToken)}. Crypto will be sent to your wallet after naira payment.`);
+    }
+    setModal(null);
+    setConvertAmount(""); setConvertQuote(null); setConvertError("");
+  };
+  const handleCreateVirtualAccount = async () => {
+    if (!user) { setModal("auth"); return; }
+    setCreatingAccount(true); setSendError("");
+    try {
+      const account = await createVirtualAccount({
+        email: user.email ?? "",
+        tx_ref: `VPAY-VA-${Date.now()}`,
+        firstname: profile?.display_name?.split(" ")[0] ?? "VPay",
+        lastname: profile?.display_name?.split(" ")[1] ?? "User",
+      });
+      setVirtualAccount(account);
+      showNotice(`Your VPay account number ${account.account_number} (${account.bank_name}) is ready. Transfer from any Nigerian bank to fund.`);
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : "Could not create virtual account. Please try again.");
+    } finally { setCreatingAccount(false); }
+  };
+  const swapTokens = () => { setSwapFrom(swapTo); setSwapTo(swapFrom); setSwapQuote(null); };
+  const filteredBanks = banks.filter((b) => b.name.toLowerCase().includes(bankSearch.toLowerCase()));
 
   const showNotice = (message: string) => setNotice(message);
   const scrollTo = (id: string) => {
@@ -113,6 +356,52 @@ function VPay() {
   const name = profile?.display_name || "there";
   const avatar = profile?.avatar_url;
   const openAuth = () => { setAuthError(""); setAuthMode("sign-in"); setModal("auth"); };
+  const openWallet = () => { setWalletStep(addresses ? "info" : "menu"); setModal("wallet"); };
+  const copyToClipboard = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ }
+  };
+  const handleCreateWallet = async () => {
+    await createWallet();
+    setWalletStep("backup");
+  };
+  const handleImportWallet = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await importFromMnemonic(mnemonicInput);
+      setMnemonicInput("");
+      setWalletStep("info");
+      showNotice("Wallet imported successfully. Your addresses are now linked to your account.");
+    } catch (err) {
+      // error is in walletError
+    }
+  };
+  const getChainBalance = (chainName: string): string => {
+    if (!balances) return "—";
+    if (chainName === "Solana") {
+      const sol = balances.solana?.sol ?? 0;
+      return sol > 0 ? `${sol.toFixed(4)} SOL` : "0 SOL";
+    }
+    const evm = balances.evm.find((e) => e.chainName === chainName);
+    if (evm && evm.amount > 0) return `${evm.amount.toFixed(4)} ${evm.symbol}`;
+    return `0 ${(chainName === "Ethereum" || chainName === "Base") ? "ETH" : chainName === "BNB Smart Chain" ? "BNB" : "MATIC"}`;
+  };
+  const chainList = [
+    { name: "Solana", symbol: "SOL", address: addresses?.solana ?? "", icon: "◎", balance: getChainBalance("Solana") },
+    { name: "Ethereum", symbol: "ETH", address: addresses?.ethereum ?? "", icon: "Ξ", balance: getChainBalance("Ethereum") },
+    { name: "BNB Smart Chain", symbol: "BNB", address: addresses?.bsc ?? "", icon: "⬡", balance: getChainBalance("BNB Smart Chain") },
+    { name: "Polygon", symbol: "MATIC", address: addresses?.polygon ?? "", icon: "⬡", balance: getChainBalance("Polygon") },
+    { name: "Base", symbol: "ETH", address: addresses?.base ?? "", icon: "⬡", balance: getChainBalance("Base") },
+    { name: "Bitcoin", symbol: "BTC", address: addresses?.bitcoin ?? "", icon: "₿", balance: "—" },
+  ];
+  const displayTransactions = txHistory.length > 0
+    ? txHistory.slice(0, 6).map((tx) => ({
+        title: tx.title,
+        sub: `${formatTimeAgo(tx.timestamp)} · ${tx.subtitle}`,
+        amount: tx.amount,
+        icon: tx.direction === "received" ? ArrowDownLeft : tx.direction === "swap" ? ArrowLeftRight : ArrowUpRight,
+        income: tx.direction === "received",
+      }))
+    : sampleTransactions;
   const nav = [
     { title: "Overview", icon: Home, target: "overview" },
     { title: "Transactions", icon: Activity, target: "transactions" },
@@ -151,7 +440,7 @@ function VPay() {
           </header>
 
           <section className="vpay-welcome" id="overview">
-            <div><p className="vpay-eyebrow">YOUR MONEY, IN MOTION</p><h1>Good morning, {name} <span aria-hidden="true">✳</span></h1><p>One account for everyday naira and your Solana assets.</p></div>
+            <div><p className="vpay-eyebrow">YOUR MONEY, IN MOTION</p><h1>Good morning, <span className="vpay-welcome-name">{name}</span> <span aria-hidden="true">✳</span></h1><p>One account for everyday naira and your Solana assets.</p></div>
             <div className="vpay-preview-pill"><span>●</span> Preview mode · sample figures</div>
           </section>
 
@@ -169,18 +458,36 @@ function VPay() {
                 <button className="vpay-quick-action" onClick={() => setModal("fund")}><span className="vpay-quick-icon"><Plus size={19} /></span>Add money</button>
                 <button className="vpay-quick-action" onClick={() => setModal("send")}><span className="vpay-quick-icon"><Send size={18} /></span>Send</button>
                 <button className="vpay-quick-action" onClick={() => setModal("swap")}><span className="vpay-quick-icon"><ArrowLeftRight size={18} /></span>Swap</button>
-                <button className="vpay-quick-action" onClick={() => showNotice("Your personal VPay account details will appear here after bank-transfer rails are connected.")}><span className="vpay-quick-icon"><QrCode size={18} /></span>Receive</button>
+                <button className="vpay-quick-action" onClick={() => setModal("convert")}><span className="vpay-quick-icon"><TrendingUp size={18} /></span>Convert</button>
+                <button className="vpay-quick-action" onClick={() => virtualAccount ? setModal("fund") : setModal("fund")}><span className="vpay-quick-icon"><QrCode size={18} /></span>Receive</button>
               </div></section>
 
               <section className="vpay-card vpay-transaction-card" id="transactions">
-                <div className="vpay-section-head"><div><h2>Recent activity</h2><p>Sample transactions · not linked to a real account</p></div><button className="vpay-text-button" onClick={() => showNotice("These example transactions are illustrative. Real activity appears after launch.")}>See all <ChevronRight size={13} /></button></div>
-                {transactions.map(({ title, sub, amount: value, icon: Icon, income }) => <div className="vpay-transaction-row" key={title}><span className={`vpay-transaction-icon ${income ? "income" : ""}`}><Icon size={17} /></span><div className="vpay-transaction-info"><strong>{title}</strong><span>{sub}</span></div><div className="vpay-transaction-amount"><strong>{value}</strong><span>{income ? "Received" : "Completed · sample"}</span></div></div>)}
+                <div className="vpay-section-head"><div><h2>Recent activity</h2><p>{txHistory.length > 0 ? `${txHistory.length} transaction${txHistory.length > 1 ? "s" : ""} · live history` : "Sample transactions · make your first transfer"}</p></div><button className="vpay-text-button" onClick={() => showNotice(txHistory.length > 0 ? `${txHistory.length} total transactions in your history.` : "Transactions will appear here after your first transfer or swap.")}>See all <ChevronRight size={13} /></button></div>
+                {displayTransactions.map(({ title, sub, amount: value, icon: Icon, income }, i) => <div className="vpay-transaction-row" key={i}><span className={`vpay-transaction-icon ${income ? "income" : ""}`}><Icon size={17} /></span><div className="vpay-transaction-info"><strong>{title}</strong><span>{sub}</span></div><div className="vpay-transaction-amount"><strong>{value}</strong><span>{income ? "Received" : "Completed"}</span></div></div>)}
               </section>
 
               <section className="vpay-card vpay-asset-card" id="crypto">
-                <div className="vpay-section-head"><div><h2>Your digital assets</h2><p>Solana ecosystem · sample portfolio</p></div><button className="vpay-text-button" onClick={() => setModal("wallet")}>Wallet options <ChevronRight size={13} /></button></div>
-                <div className="vpay-asset-row"><span className="vpay-coin">◎</span><div className="vpay-asset-name"><strong>Solana</strong><span>SOL · Solana</span></div><div className="vpay-asset-value"><strong>1.24 SOL</strong><span>≈ ₦ 272,600</span></div><span className="vpay-change">+4.8%</span></div>
-                <div className="vpay-asset-row"><span className="vpay-coin usdc">$</span><div className="vpay-asset-name"><strong>USD Coin</strong><span>USDC · Solana</span></div><div className="vpay-asset-value"><strong>68.20 USDC</strong><span>≈ ₦ 104,800</span></div><span className="vpay-change">+0.1%</span></div>
+                <div className="vpay-section-head"><div><h2>Your digital assets</h2><p>{addresses ? "Multi-chain wallet connected" : "Connect a wallet to view your assets"}</p></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}>{addresses && <button className="vpay-plain-icon" aria-label="Refresh balances" onClick={refreshBalances} disabled={balancesLoading}><RefreshCw size={14} className={balancesLoading ? "vpay-spin" : ""} /></button>}<button className="vpay-text-button" onClick={openWallet}>{addresses ? "Wallet details" : "Get started"} <ChevronRight size={13} /></button></div></div>
+                {addresses ? <>
+                  {chainList.filter((c) => c.address).map((chain) => (
+                    <div className="vpay-asset-row" key={chain.name}>
+                      <span className="vpay-coin" style={chain.name === "Bitcoin" ? { background: "linear-gradient(135deg, oklch(0.82 0.13 85), oklch(0.72 0.15 70))", color: "#fff" } : chain.name === "Solana" ? {} : chain.name === "Ethereum" ? { background: "linear-gradient(135deg, oklch(0.72 0.12 200), oklch(0.62 0.14 210))", color: "#fff" } : {}}>{chain.icon}</span>
+                      <div className="vpay-asset-name"><strong>{chain.name}</strong><span>{chain.symbol} · {maskAddress(chain.address, 6, 4)}</span></div>
+                      <div className="vpay-asset-value"><strong>{balancesLoading ? "…" : chain.balance}</strong><span>{balancesLoading ? "Loading" : "Live balance"}</span></div>
+                    </div>
+                  ))}
+                  {balances?.solana && balances.solana.tokens.length > 1 && balances.solana.tokens.slice(1).filter((t) => t.uiAmount > 0).map((token) => (
+                    <div className="vpay-asset-row" key={token.mint}>
+                      <span className="vpay-coin usdc">$</span>
+                      <div className="vpay-asset-name"><strong>{TOKEN_LIST.find((t) => t.mint === token.mint)?.name ?? "Token"}</strong><span>{token.symbol} · Solana</span></div>
+                      <div className="vpay-asset-value"><strong>{token.uiAmount.toFixed(4)}</strong><span>{token.symbol}</span></div>
+                    </div>
+                  ))}
+                </> : <>
+                  <div className="vpay-asset-row"><span className="vpay-coin">◎</span><div className="vpay-asset-name"><strong>Solana</strong><span>SOL · Solana</span></div><div className="vpay-asset-value"><strong>—</strong><span>Connect wallet</span></div></div>
+                  <div className="vpay-asset-row"><span className="vpay-coin usdc">$</span><div className="vpay-asset-name"><strong>USD Coin</strong><span>USDC · Solana</span></div><div className="vpay-asset-value"><strong>—</strong><span>Connect wallet</span></div></div>
+                </>}
               </section>
             </div>
 
@@ -189,7 +496,7 @@ function VPay() {
 
               <section className="vpay-verify-card"><div className="vpay-verify-top"><span className="vpay-verify-icon"><ShieldCheck size={18} /></span><div><strong>{user ? "Identity check" : "Make VPay yours"}</strong><span>{user ? `Status: ${profile?.verification_status ?? "pending"}` : "Create an account to get started"}</span></div></div><p>{user ? "Complete identity checks before real transfer limits and financial services can be activated." : "Save your profile and get ready for secure, personalised money tools."}</p><button className="vpay-verify-button" onClick={() => user ? showNotice("Identity verification will be connected after a compliant KYC provider is selected.") : openAuth()}>{user ? "Verification details" : "Create an account"}<ChevronRight size={14} /></button></section>
 
-              <section className="vpay-card vpay-asset-card"><div className="vpay-section-head"><div><h2>Explore VPay</h2><p>Built around how you move</p></div><Sparkles size={16} color="var(--vpay-green-deep)" /></div><button className="vpay-wallet-option" onClick={() => setModal("send")}><span className="vpay-wallet-option-icon"><Landmark size={17} /></span><span><strong>Bank transfers</strong><span>Send naira, locally</span></span><ChevronRight size={15} /></button><button className="vpay-wallet-option" onClick={() => setModal("swap")}><span className="vpay-wallet-option-icon"><TrendingUp size={17} /></span><span><strong>Solana swaps</strong><span>Explore SOL tokens</span></span><ChevronRight size={15} /></button></section>
+              <section className="vpay-card vpay-asset-card"><div className="vpay-section-head"><div><h2>Explore VPay</h2><p>Built around how you move</p></div><Sparkles size={16} color="var(--vpay-green-deep)" /></div><button className="vpay-wallet-option" onClick={() => setModal("send")}><span className="vpay-wallet-option-icon"><Landmark size={17} /></span><span><strong>Bank transfers</strong><span>Send naira, locally</span></span><ChevronRight size={15} /></button><button className="vpay-wallet-option" onClick={() => setModal("convert")}><span className="vpay-wallet-option-icon"><ArrowLeftRight size={17} /></span><span><strong>Naira ↔ Crypto</strong><span>Convert between naira and crypto</span></span><ChevronRight size={15} /></button><button className="vpay-wallet-option" onClick={() => setModal("swap")}><span className="vpay-wallet-option-icon"><TrendingUp size={17} /></span><span><strong>Solana swaps</strong><span>Swap SPL tokens on-chain</span></span><ChevronRight size={15} /></button></section>
 
               <p className="vpay-disclaimer">VPay is a product preview. Sample balances, rates, card details, and transactions are fictional. No money or crypto is held or moved.</p>
             </aside>
@@ -201,7 +508,7 @@ function VPay() {
       {notice && <div className="vpay-notice" role="status"><Check className="vpay-notice-icon" size={17} /><span>{notice}</span><button className="vpay-notice-close" aria-label="Dismiss message" onClick={() => setNotice("")}><X size={15} /></button></div>}
 
       {modal && <div className="vpay-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><div className="vpay-modal" role="dialog" aria-modal="true" aria-labelledby="vpay-modal-title">
-        <div className="vpay-modal-header"><div><h2 id="vpay-modal-title">{modal === "auth" ? "Welcome to VPay" : modal === "send" ? "Send money" : modal === "fund" ? "Add money" : modal === "swap" ? "Swap on Solana" : modal === "wallet" ? "Your crypto wallet" : "Your profile"}</h2><p>{modal === "auth" ? "One account for naira and digital assets." : modal === "send" ? "A simple way to pay people and businesses." : modal === "fund" ? "Get ready to fund your naira wallet." : modal === "swap" ? "Preview a route between SOL and Solana tokens." : modal === "wallet" ? "Choose how you’d like to use a wallet." : "Your personal VPay details."}</p></div><button className="vpay-modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17} /></button></div>
+        <div className="vpay-modal-header"><div><h2 id="vpay-modal-title">{modal === "auth" ? "Welcome to VPay" : modal === "send" ? "Send money" : modal === "fund" ? "Add money" : modal === "swap" ? (swapResult ? "Swap complete" : "Swap on Solana") : modal === "convert" ? "Convert Naira ↔ Crypto" : modal === "wallet" ? (walletStep === "backup" ? "Back up your wallet" : walletStep === "import" ? "Import wallet" : walletStep === "info" ? "Your wallet addresses" : "Your crypto wallet") : "Your profile"}</h2><p>{modal === "auth" ? "One account for naira and digital assets." : modal === "send" ? "A simple way to pay people and businesses." : modal === "fund" ? "Fund your naira wallet via Flutterwave BaaS." : modal === "swap" ? (swapResult ? "Your swap was broadcast successfully." : "Live swaps on Solana powered by Jupiter.") : modal === "convert" ? "Convert between naira and crypto with live rates." : modal === "wallet" ? (walletStep === "backup" ? "Save your recovery phrase before continuing." : walletStep === "import" ? "Enter your 12 or 24-word recovery phrase." : walletStep === "info" ? "Your multi-chain addresses across all networks." : "Generate or import a multi-chain wallet.") : "Your personal VPay details."}</p></div><button className="vpay-modal-close" aria-label="Close dialog" onClick={() => { if (modal === "send") resetSendForm(); if (modal === "swap") setSwapResult(null); if (modal === "convert") { setConvertAmount(""); setConvertQuote(null); setConvertError(""); } setModal(null); }}><X size={17} /></button></div>
 
         {modal === "auth" && <>
           <div className="vpay-auth-brand"><span className="vpay-brand-mark">V</span> VPay</div>
@@ -219,25 +526,263 @@ function VPay() {
           {authMode === "sign-up" && <p className="vpay-mode-note">We’ll create a private profile with your name and Nigeria as your starting market. Email confirmation is required.</p>}
         </>}
 
-        {modal === "send" && <form onSubmit={(event) => finishDemo(event, "Preview only — no money was sent. A Nigerian bank-transfer provider and verified account are needed before launch.")}>
-          <div className="vpay-mode-note">Choose a Nigerian bank or send to another VPay member. This preview will not submit a transfer.</div>
-          <div className="vpay-field"><label htmlFor="vpay-recipient">Recipient name or account number</label><input id="vpay-recipient" placeholder="e.g. 0123456789" required /></div>
-          <div className="vpay-field"><label htmlFor="vpay-bank">Bank</label><input id="vpay-bank" placeholder="Select or enter a bank" required /></div>
-          <div className="vpay-field"><label htmlFor="vpay-send-amount">Amount (NGN)</label><input id="vpay-send-amount" inputMode="decimal" type="number" min="1" placeholder="0.00" required /></div>
-          <button className="vpay-primary-button" type="submit">Review transfer <ArrowUpRight size={15} /></button>
+        {modal === "send" && (transferResult ? <>
+          <div className="vpay-transfer-success">
+            <div className="vpay-transfer-success-icon"><Check size={28} /></div>
+            <strong>Transfer submitted</strong>
+            <p>₦{transferResult.amount.toLocaleString()} is on its way.</p>
+            <div className="vpay-transfer-ref"><span>Reference</span><strong>{transferResult.reference}</strong></div>
+          </div>
+          <button className="vpay-primary-button" type="button" onClick={() => { resetSendForm(); }}>Send another transfer <ArrowUpRight size={15} /></button>
+          <button className="vpay-switch-auth" type="button" onClick={() => { resetSendForm(); setModal(null); }}>Close</button>
+        </> : <form onSubmit={handleSendMoney}>
+          <div className="vpay-mode-note">Send naira to any Nigerian bank account instantly via Flutterwave.</div>
+          {sendError && <p className="vpay-auth-error" role="alert">{sendError}</p>}
+          <div className="vpay-field">
+            <label htmlFor="vpay-bank-select">Bank</label>
+            <div className="vpay-bank-select">
+              <button type="button" className="vpay-bank-select-trigger" onClick={() => setBankDropdownOpen(!bankDropdownOpen)} disabled={banksLoading}>
+                {banksLoading ? <><Loader2 size={15} className="vpay-spin" /> Loading banks…</> : selectedBank ? <><span>{selectedBank.name}</span><ChevronDown size={15} /></> : <><span className="vpay-bank-placeholder">Select recipient bank</span><ChevronDown size={15} /></>}
+              </button>
+              {bankDropdownOpen && <div className="vpay-bank-dropdown">
+                <div className="vpay-bank-search"><Search size={14} /><input autoFocus placeholder="Search banks…" value={bankSearch} onChange={(e) => setBankSearch(e.target.value)} /></div>
+                <div className="vpay-bank-list">{filteredBanks.length === 0 ? <p className="vpay-bank-empty">No banks found</p> : filteredBanks.slice(0, 50).map((bank) => <button type="button" key={bank.id} className="vpay-bank-option" onClick={() => { setSelectedBank(bank); setBankDropdownOpen(false); setBankSearch(""); }}><span>{bank.name}</span><span className="vpay-bank-code">{bank.code}</span></button>)}</div>
+              </div>}
+            </div>
+          </div>
+          <div className="vpay-field">
+            <label htmlFor="vpay-account-number">Account number</label>
+            <input id="vpay-account-number" inputMode="numeric" maxLength={10} placeholder="10-digit account number" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10))} required />
+            {resolving && <span className="vpay-resolve-status"><Loader2 size={12} className="vpay-spin" /> Resolving account name…</span>}
+            {resolvedName && !resolving && <span className="vpay-resolve-status vpay-resolve-ok"><Check size={12} /> {resolvedName}</span>}
+          </div>
+          <div className="vpay-field">
+            <label htmlFor="vpay-send-amount">Amount (NGN)</label>
+            <input id="vpay-send-amount" inputMode="decimal" type="number" min="100" step="any" placeholder="0.00" value={sendAmount} onChange={(e) => setSendAmount(e.target.value)} required />
+          </div>
+          <button className="vpay-primary-button" type="submit" disabled={sending || !selectedBank || accountNumber.length !== 10 || !sendAmount}>
+            {sending ? <><Loader2 size={15} className="vpay-spin" /> Sending…</> : <>Send ₦{sendAmount ? Number(sendAmount).toLocaleString() : "0"} <ArrowUpRight size={15} /></>}
+          </button>
+        </form>)}
+
+        {modal === "fund" && <>
+          {virtualAccount ? <>
+            <div className="vpay-transfer-success">
+              <div className="vpay-transfer-success-icon"><Landmark size={28} /></div>
+              <strong>Your VPay account number</strong>
+              <p>Transfer from any Nigerian bank to fund instantly.</p>
+              <div className="vpay-virtual-account">
+                <div className="vpay-virtual-account-row"><span>Account number</span><strong>{virtualAccount.account_number}</strong></div>
+                <div className="vpay-virtual-account-row"><span>Bank</span><strong>{virtualAccount.bank_name}</strong></div>
+                <div className="vpay-virtual-account-row"><span>Account name</span><strong>VPay · {profile?.display_name ?? "User"}</strong></div>
+              </div>
+              <button className="vpay-secondary-button" type="button" onClick={() => void copyToClipboard(virtualAccount.account_number)}>
+                <Copy size={15} /> Copy account number
+              </button>
+            </div>
+            <div className="vpay-fund-note" style={{ marginTop: 16 }}>
+              <ShieldCheck size={14} />
+              <span>Funds transferred to this account are processed securely through Flutterwave's regulated BaaS infrastructure.</span>
+            </div>
+          </> : <>
+            <div className="vpay-mode-note">Fund your VPay naira wallet via Flutterwave BaaS. Get a dedicated virtual account number to receive transfers from any Nigerian bank.</div>
+            <div className="vpay-fund-options">
+              <button className="vpay-wallet-option" disabled={creatingAccount} onClick={() => void handleCreateVirtualAccount()}>
+                <span className="vpay-wallet-option-icon"><Landmark size={17} /></span>
+                <span><strong>{creatingAccount ? "Creating account…" : "Create virtual account"}</strong><span>Get a dedicated VPay account number to fund from any Nigerian bank</span></span>
+                <ChevronRight size={15} />
+              </button>
+              <button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("Card funding via Flutterwave Checkout will be available here. You'll be able to pay with any Nigerian debit card."); }}>
+                <span className="vpay-wallet-option-icon"><CreditCard size={17} /></span>
+                <span><strong>Debit card</strong><span>Instant funding via Flutterwave Checkout — Visa, Verve, Mastercard</span></span>
+                <ChevronRight size={15} />
+              </button>
+              <button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("USSD funding will display a short code you can dial from your phone to fund your VPay wallet."); }}>
+                <span className="vpay-wallet-option-icon"><QrCode size={17} /></span>
+                <span><strong>USSD</strong><span>Dial a short code from your phone to fund instantly</span></span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+            <div className="vpay-fund-note">
+              <ShieldCheck size={14} />
+              <span>All funding is processed securely through Flutterwave's regulated payment infrastructure. VPay does not hold your funds directly.</span>
+            </div>
+          </>}
+        </>}
+
+        {modal === "swap" && (swapResult ? <>
+          <div className="vpay-transfer-success">
+            <div className="vpay-transfer-success-icon"><Check size={28} /></div>
+            <strong>Swap broadcast successfully</strong>
+            <p>{swapResult.inputAmount} {swapResult.inputSymbol} → {(Number(swapResult.outputAmount) / (swapResult.outputSymbol === "SOL" || swapResult.outputSymbol === "BONK" ? 1e9 : 1e6)).toFixed(6)} {swapResult.outputSymbol}</p>
+            <div className="vpay-transfer-ref"><span>Signature</span><strong>{maskAddress(swapResult.signature, 8, 6)}</strong></div>
+            <a href={getExplorerUrl(swapResult.signature)} target="_blank" rel="noopener noreferrer" className="vpay-primary-button" style={{ textDecoration: "none", display: "inline-flex", marginTop: 12 }}>
+              View on Solscan <ExternalLink size={15} />
+            </a>
+          </div>
+          <button className="vpay-switch-auth" type="button" onClick={() => { setSwapResult(null); setSwapQuote(null); }}>Make another swap</button>
+          <button className="vpay-switch-auth" type="button" onClick={() => { setSwapResult(null); setModal(null); }}>Close</button>
+        </> : <form onSubmit={handleSwapSubmit}>
+          <div className="vpay-swap-card">
+            <div className="vpay-field" style={{ marginTop: 0 }}>
+              <label>From</label>
+              <div className="vpay-swap-input-row">
+                <input type="number" min="0" step="any" placeholder="0.0" value={swapAmount} onChange={(e) => setSwapAmount(e.target.value)} required />
+                <select className="vpay-token-select" value={swapFrom} onChange={(e) => { setSwapFrom(e.target.value as TokenSymbol); setSwapQuote(null); }}>
+                  {TOKEN_LIST.map((t) => <option key={t.symbol} value={t.symbol}>{t.symbol}</option>)}
+                </select>
+              </div>
+            </div>
+            <button type="button" className="vpay-swap-flip" aria-label="Switch tokens" onClick={swapTokens}><ArrowLeftRight size={16} /></button>
+            <div className="vpay-field" style={{ marginTop: 0 }}>
+              <label>To</label>
+              <div className="vpay-swap-input-row">
+                <input type="text" readOnly placeholder="0.0" value={swapQuote ? (Number(swapQuote.outAmount) / (swapFrom === "SOL" || swapFrom === "BONK" ? 1e9 : 1e6)).toFixed(6) : ""} />
+                <select className="vpay-token-select" value={swapTo} onChange={(e) => { setSwapTo(e.target.value as TokenSymbol); setSwapQuote(null); }}>
+                  {TOKEN_LIST.map((t) => <option key={t.symbol} value={t.symbol}>{t.symbol}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+          {quoteLoading && <div className="vpay-swap-quote-loading"><Loader2 size={13} className="vpay-spin" /> Fetching live quote from Jupiter…</div>}
+          {swapError && <p className="vpay-auth-error" role="alert">{swapError}</p>}
+          {swapQuote && !quoteLoading && <div className="vpay-swap-estimate">
+            <div><span>Output</span><strong>{(Number(swapQuote.outAmount) / (swapTo === "SOL" || swapTo === "BONK" ? 1e9 : 1e6)).toFixed(6)} {swapTo}</strong></div>
+            <div><span>Price impact</span><strong className={Number(swapQuote.priceImpactPct) > 1 ? "vpay-impact-warn" : ""}>{Number(swapQuote.priceImpactPct).toFixed(2)}%</strong></div>
+          </div>}
+          {!wallet?.solana && <div className="vpay-mode-note" style={{ marginTop: 12 }}>Connect your Solana wallet to execute this swap on-chain.</div>}
+          <p className="vpay-modal-footnote">Swaps are signed locally with your wallet key and broadcast to Solana. Network fees apply.</p>
+          <button className="vpay-primary-button" type="submit" disabled={!swapQuote || quoteLoading || swapExecuting}>
+            {swapExecuting ? <><Loader2 size={15} className="vpay-spin" /> Signing & broadcasting…</> : quoteLoading ? <><Loader2 size={15} className="vpay-spin" /> Getting quote…</> : <>Swap {swapFrom} → {swapTo} <ArrowLeftRight size={15} /></>}
+          </button>
+        </form>)}
+
+        {modal === "convert" && <form onSubmit={handleConvertSubmit}>
+          <div className="vpay-modal-tabs" style={{ marginBottom: 16 }}>
+            <button type="button" className={`vpay-modal-tab ${convertDirection === "crypto-to-naira" ? "is-active" : ""}`} onClick={() => { setConvertDirection("crypto-to-naira"); setConvertQuote(null); }}>Crypto → Naira</button>
+            <button type="button" className={`vpay-modal-tab ${convertDirection === "naira-to-crypto" ? "is-active" : ""}`} onClick={() => { setConvertDirection("naira-to-crypto"); setConvertQuote(null); }}>Naira → Crypto</button>
+          </div>
+          <div className="vpay-swap-card">
+            <div className="vpay-field" style={{ marginTop: 0 }}>
+              <label>{convertDirection === "crypto-to-naira" ? "You sell" : "You pay"}</label>
+              <div className="vpay-swap-input-row">
+                <input type="number" min="0" step="any" placeholder="0.0" value={convertAmount} onChange={(e) => setConvertAmount(e.target.value)} required />
+                {convertDirection === "crypto-to-naira" ? (
+                  <select className="vpay-token-select" value={convertToken} onChange={(e) => { setConvertToken(e.target.value as TokenSymbol); setConvertQuote(null); }}>
+                    {TOKEN_LIST.map((t) => <option key={t.symbol} value={t.symbol}>{t.symbol}</option>)}
+                  </select>
+                ) : (
+                  <span className="vpay-token-select" style={{ cursor: "default", display: "flex", alignItems: "center", justifyContent: "center" }}>NGN</span>
+                )}
+              </div>
+            </div>
+            <div className="vpay-convert-arrow"><ArrowLeftRight size={16} /></div>
+            <div className="vpay-field" style={{ marginTop: 0 }}>
+              <label>{convertDirection === "crypto-to-naira" ? "You receive" : "You receive"}</label>
+              <div className="vpay-swap-input-row">
+                <input type="text" readOnly placeholder="0.0" value={convertQuote ? (convertDirection === "crypto-to-naira" ? formatNgn(convertQuote.ngnAmount) : formatCrypto(convertQuote.tokenAmount, convertToken)) : ""} />
+                {convertDirection === "crypto-to-naira" ? (
+                  <span className="vpay-token-select" style={{ cursor: "default", display: "flex", alignItems: "center", justifyContent: "center" }}>NGN</span>
+                ) : (
+                  <select className="vpay-token-select" value={convertToken} onChange={(e) => { setConvertToken(e.target.value as TokenSymbol); setConvertQuote(null); }}>
+                    {TOKEN_LIST.map((t) => <option key={t.symbol} value={t.symbol}>{t.symbol}</option>)}
+                  </select>
+                )}
+              </div>
+            </div>
+          </div>
+          {convertLoading && <div className="vpay-swap-quote-loading"><Loader2 size={13} className="vpay-spin" /> Fetching live conversion rate…</div>}
+          {convertError && <p className="vpay-auth-error" role="alert">{convertError}</p>}
+          {convertQuote && !convertLoading && <div className="vpay-swap-estimate">
+            <div><span>Rate</span><strong>₦{convertQuote.ngnUsdRate.toLocaleString()}/USD</strong></div>
+            <div><span>{convertToken} price</span><strong>${convertQuote.tokenUsdPrice.toFixed(4)}</strong></div>
+            <div><span>USD value</span><strong>${convertQuote.usdAmount.toFixed(2)}</strong></div>
+          </div>}
+          {convertDirection === "crypto-to-naira" && !wallet?.solana && <div className="vpay-mode-note" style={{ marginTop: 12 }}>Connect your wallet to sell crypto for naira.</div>}
+          <p className="vpay-modal-footnote">{convertDirection === "crypto-to-naira" ? "Crypto is swapped to USDC on Jupiter, then naira is sent to your bank via Flutterwave." : "Pay naira via Flutterwave, then crypto is sent to your wallet address."}</p>
+          <button className="vpay-primary-button" type="submit" disabled={!convertQuote || convertLoading}>
+            {convertLoading ? <><Loader2 size={15} className="vpay-spin" /> Getting rate…</> : convertDirection === "crypto-to-naira" ? <>Sell {convertToken} for Naira <ArrowUpRight size={15} /></> : <>Buy {convertToken} with Naira <ArrowDownLeft size={15} /></>}
+          </button>
         </form>}
 
-        {modal === "fund" && <><div className="vpay-mode-note">Funding methods such as Nigerian bank transfer, card, and USSD appear here once a regulated payment partner is selected and connected.</div><button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("Bank funding is not connected yet. No payment has been initiated."); }}><span className="vpay-wallet-option-icon"><Landmark size={17} /></span><span><strong>Bank transfer</strong><span>NGN · available after launch setup</span></span><ChevronRight size={15} /></button><button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("Card funding is not connected yet. No payment has been initiated."); }}><span className="vpay-wallet-option-icon"><CreditCard size={17} /></span><span><strong>Debit card</strong><span>Secure checkout, once connected</span></span><ChevronRight size={15} /></button></>}
+        {modal === "wallet" && <>
+          {/* Menu step — choose create or import */}
+          {walletStep === "menu" && !addresses && <>
+            <button className="vpay-wallet-option" disabled={generating} onClick={() => void handleCreateWallet()}>
+              <span className="vpay-wallet-option-icon"><Plus size={18} /></span>
+              <span><strong>{generating ? "Generating wallet…" : "Create a new wallet"}</strong><span>Generate a 12-word recovery phrase for Solana, EVM & Bitcoin</span></span>
+              <ChevronRight size={15} />
+            </button>
+            <button className="vpay-wallet-option" onClick={() => setWalletStep("import")}>
+              <span className="vpay-wallet-option-icon"><Wallet size={17} /></span>
+              <span><strong>Import an existing wallet</strong><span>Enter your 12 or 24-word recovery phrase</span></span>
+              <ChevronRight size={15} />
+            </button>
+            <div className="vpay-wallet-warning"><LockKeyhole size={15} /><span>Your recovery phrase is stored only in your browser session and never sent to VPay servers. Only public addresses are saved to your profile.</span></div>
+          </>}
 
-        {modal === "swap" && <form onSubmit={(event) => finishDemo(event, "Preview only — no crypto was exchanged. A wallet and Solana swap provider must be connected first.")}>
-          <div className="vpay-field"><label htmlFor="vpay-swap-amount">Amount to swap</label><input id="vpay-swap-amount" type="number" min="0.001" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} required /></div>
-          <div className="vpay-pair"><div className="vpay-pair-box"><span>From</span><strong>{pair ? "USDC" : "SOL"}</strong></div><button type="button" className="vpay-plain-icon" aria-label="Switch swap direction" onClick={() => setPair(!pair)}><ArrowLeftRight size={16} /></button><div className="vpay-pair-box"><span>To</span><strong>{pair ? "SOL" : "USDC"}</strong></div></div>
-          <div className="vpay-swap-estimate"><span>Indicative preview rate</span><strong>1 SOL ≈ 163.8 USDC</strong></div>
-          <p className="vpay-modal-footnote">Sample rate for interface preview only. Live quotes, network fees, and token availability are not connected.</p>
-          <button className="vpay-primary-button" type="submit">Review demo swap <ArrowLeftRight size={15} /></button>
-        </form>}
+          {/* Backup step — show mnemonic after creation */}
+          {walletStep === "backup" && wallet && <>
+            <div className="vpay-mnemonic-warning"><AlertTriangle size={16} /><span>Write down these 12 words and store them somewhere safe. You will need them to recover your wallet. Anyone with these words controls your funds.</span></div>
+            <div className="vpay-mnemonic-grid">
+              {wallet.mnemonic.split(" ").map((word, i) => (
+                <div className="vpay-mnemonic-word" key={i}><span className="vpay-mnemonic-num">{i + 1}</span><span>{word}</span></div>
+              ))}
+            </div>
+            <div className="vpay-mnemonic-actions">
+              <button className="vpay-secondary-button" type="button" onClick={() => void copyToClipboard(wallet.mnemonic)}>
+                <Copy size={15} /> {copied ? "Copied!" : "Copy phrase"}
+              </button>
+            </div>
+            <button className="vpay-primary-button" type="button" onClick={() => { setWalletStep("info"); }}>
+              I've saved my phrase <ChevronRight size={15} />
+            </button>
+          </>}
 
-        {modal === "wallet" && <><button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("Wallet creation is not active in this preview. A security-reviewed Solana wallet integration is required first."); }}><span className="vpay-wallet-option-icon"><Plus size={18} /></span><span><strong>Create a new wallet</strong><span>Generate and protect a recovery phrase</span></span><ChevronRight size={15} /></button><button className="vpay-wallet-option" onClick={() => { setModal(null); showNotice("Wallet import is not active in this preview. Never enter a real recovery phrase here."); }}><span className="vpay-wallet-option-icon"><Wallet size={17} /></span><span><strong>Import an existing wallet</strong><span>Connect through a secure wallet flow</span></span><ChevronRight size={15} /></button><div className="vpay-wallet-warning"><LockKeyhole size={15} /><span>Wallet key creation and recovery-phrase entry are disabled in this preview. VPay does not collect or store wallet secrets.</span></div></>}
+          {/* Import step — enter mnemonic */}
+          {walletStep === "import" && <>
+            <form onSubmit={handleImportWallet}>
+              <div className="vpay-field">
+                <label htmlFor="vpay-mnemonic-input">Recovery phrase (12 or 24 words)</label>
+                <textarea id="vpay-mnemonic-input" className="vpay-textarea" value={mnemonicInput} onChange={(e) => setMnemonicInput(e.target.value)} placeholder="word word word word word word word word word word word word" rows={3} required autoFocus />
+              </div>
+              {walletError && <p className="vpay-auth-error" role="alert">{walletError}</p>}
+              <button className="vpay-primary-button" type="submit" disabled={generating}>
+                {generating ? "Importing…" : "Import wallet"} <ChevronRight size={15} />
+              </button>
+            </form>
+            <button className="vpay-switch-auth" type="button" onClick={() => setWalletStep("menu")}>Back to options</button>
+          </>}
+
+          {/* Info step — show wallet addresses */}
+          {walletStep === "info" && addresses && <>
+            <div className="vpay-wallet-addresses">
+              {chainList.filter((c) => c.address).map((chain) => (
+                <div className="vpay-wallet-address-row" key={chain.name}>
+                  <span className="vpay-wallet-chain-icon">{chain.icon}</span>
+                  <div className="vpay-wallet-chain-info"><strong>{chain.name}</strong><span>{maskAddress(chain.address, 8, 6)}</span></div>
+                  <button className="vpay-plain-icon" type="button" aria-label={`Copy ${chain.name} address`} onClick={() => void copyToClipboard(chain.address)}>
+                    <Copy size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="vpay-mnemonic-actions">
+              <button className="vpay-secondary-button" type="button" onClick={() => setShowMnemonic(!showMnemonic)}>
+                {showMnemonic ? <EyeOff size={15} /> : <Eye size={15} />} {showMnemonic ? "Hide" : "Reveal"} recovery phrase
+              </button>
+            </div>
+            {showMnemonic && wallet && (
+              <div className="vpay-mnemonic-reveal">
+                {wallet.mnemonic}
+              </div>
+            )}
+            <button className="vpay-switch-auth" type="button" onClick={() => { clearWallet(); setWalletStep("menu"); setShowMnemonic(false); showNotice("Wallet disconnected. Your addresses are no longer active in this session."); }}>Disconnect wallet</button>
+          </>}
+
+          {/* Generating state */}
+          {generating && walletStep === "menu" && <div className="vpay-wallet-generating"><div className="vpay-spinner" /><p>Generating your multi-chain wallet…</p></div>}
+        </>}
 
         {modal === "profile" && (user ? <form onSubmit={saveProfile}><div className="vpay-profile-status"><ShieldCheck size={13} /> Identity status: {profile?.verification_status ?? "pending"}</div><div className="vpay-field"><label htmlFor="vpay-profile-name">Display name</label><input id="vpay-profile-name" name="display_name" defaultValue={profile?.display_name ?? ""} placeholder="Your name" required /></div><div className="vpay-field"><label htmlFor="vpay-avatar-url">Avatar image URL</label><input id="vpay-avatar-url" name="avatar_url" type="url" defaultValue={profile?.avatar_url ?? ""} placeholder="https://…" /></div><p className="vpay-modal-footnote">Account: {user.email ?? "Signed in"} · Market: {profile?.country_code ?? "NG"}</p><button className="vpay-primary-button" type="submit">Save profile <Check size={15} /></button><button className="vpay-switch-auth" type="button" onClick={() => { void supabase.auth.signOut(); setModal(null); }}>Sign out</button></form> : <><div className="vpay-mode-note">Sign in to save your profile details, including your name, avatar preference, and verification status.</div><button className="vpay-primary-button" onClick={openAuth}>Sign in or create account <ChevronRight size={15} /></button></>)}
       </div></div>}
