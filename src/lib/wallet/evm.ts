@@ -17,7 +17,7 @@ export interface EvmChain {
 }
 
 /** Supported EVM chains with their derivation paths. */
-export const EVM_CHAINS: EvmChain[] = [
+export const EVM_CHAINS: [EvmChain, ...EvmChain[]] = [
   {
     id: 1,
     name: "Ethereum",

@@ -9,7 +9,7 @@ import { ethers } from "ethers";
 import { TOKEN_MINTS, type TokenSymbol } from "./jupiter";
 import type { WalletAddressSummary } from "./wallet";
 
-const SOL_RPC = import.meta.env.VITE_SOLANA_RPC ?? "https://api.mainnet-beta.solana.com";
+const SOL_RPC = import.meta.env["VITE_SOLANA_RPC"] ?? "https://api.mainnet-beta.solana.com";
 
 export interface TokenBalance {
   symbol: string;
@@ -59,10 +59,9 @@ export async function fetchSolanaBalances(address: string): Promise<SolanaBalanc
 
   const [lamportsStr, tokenAccountsResp] = await Promise.all([
     conn.getBalance(pubkey).then((v) => Number(v)),
-    conn.getTokenAccountsByOwner(
+    conn.getParsedTokenAccountsByOwner(
       pubkey,
       { programId: new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") },
-      { encoding: "jsonParsed" },
     ),
   ]);
 
@@ -72,8 +71,7 @@ export async function fetchSolanaBalances(address: string): Promise<SolanaBalanc
   const tokens: TokenBalance[] = [];
   for (const account of tokenAccountsResp.value) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data = account.account.data as any;
-    const parsed = data?.parsed;
+    const parsed = account.account.data.parsed;
     if (!parsed || parsed.type !== "account") continue;
 
     const mint = parsed.info?.mint as string;

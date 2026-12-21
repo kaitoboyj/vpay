@@ -7,7 +7,7 @@ import { Connection, Keypair, VersionedTransaction, PublicKey } from "@solana/we
 import bs58 from "bs58";
 import { getSwapQuote, getSwapTransaction, TOKEN_MINTS, type SwapQuote, type TokenSymbol } from "./jupiter";
 
-const SOL_RPC = import.meta.env.VITE_SOLANA_RPC ?? "https://api.mainnet-beta.solana.com";
+const SOL_RPC = import.meta.env["VITE_SOLANA_RPC"] ?? "https://api.mainnet-beta.solana.com";
 
 export interface SwapResult {
   signature: string;
@@ -45,7 +45,7 @@ export async function executeSwap(
   const conn = new Connection(SOL_RPC, "confirmed");
   const rawTx = transaction.serialize();
   const signature = await conn.sendRawTransaction(rawTx, {
-    maxRetries: 3,
+    maxRetries: 3n,
     skipPreflight: false,
   });
 

@@ -1,7 +1,7 @@
 /**
  * Flutterwave server functions (createServerFn RPC bridges).
- * Moved here from src/server/flutterwave.ts to avoid Lovable's
- * import-protection rule that blocks **/server/** imports in client code.
+ * Kept outside the server directory so client code can safely call these
+ * functions through TanStack Start's RPC bridge.
  *
  * These functions run on the server but are callable from the client
  * via TanStack Start's RPC bridge.
@@ -13,7 +13,7 @@ import { z } from "zod";
 const FLW_BASE = "https://api.flutterwave.com/v3";
 
 function getSecretKey(): string {
-  const key = process.env.FLW_SECRET_KEY ?? process.env.FLUTTERWAVE_SECRET_KEY ?? "";
+  const key = process.env["FLW_SECRET_KEY"] ?? process.env["FLUTTERWAVE_SECRET_KEY"] ?? "";
   if (!key) throw new Error("Flutterwave secret key is not configured. Set FLW_SECRET_KEY in your environment.");
   return key;
 }
@@ -35,7 +35,7 @@ export const getBanks = createServerFn({ method: "GET" }).handler(async () => {
 });
 
 export const resolveAccount = createServerFn({ method: "POST" })
-  .validator(z.object({
+  .inputValidator(z.object({
     account_number: z.string().min(10).max(10),
     account_bank: z.string().min(1),
   }))
@@ -59,7 +59,7 @@ export interface TransferResult {
 }
 
 export const initiateTransfer = createServerFn({ method: "POST" })
-  .validator(z.object({
+  .inputValidator(z.object({
     account_bank: z.string().min(1),
     account_number: z.string().min(10).max(10),
     amount: z.number().positive(),
@@ -93,7 +93,7 @@ export const initiateTransfer = createServerFn({ method: "POST" })
   });
 
 export const getTransferStatus = createServerFn({ method: "POST" })
-  .validator(z.object({ id: z.number() }))
+  .inputValidator(z.object({ id: z.number() }))
   .handler(async ({ data }) => {
     const key = getSecretKey();
     const res = await fetch(`${FLW_BASE}/transfers/${data.id}`, {
@@ -112,7 +112,7 @@ export interface VirtualAccount {
 }
 
 export const createVirtualAccount = createServerFn({ method: "POST" })
-  .validator(z.object({
+  .inputValidator(z.object({
     email: z.string().email(),
     tx_ref: z.string().min(1),
     firstname: z.string().optional().default("VPay"),
@@ -139,7 +139,7 @@ export const createVirtualAccount = createServerFn({ method: "POST" })
   });
 
 export const verifyTransaction = createServerFn({ method: "POST" })
-  .validator(z.object({ tx_ref: z.string().min(1) }))
+  .inputValidator(z.object({ tx_ref: z.string().min(1) }))
   .handler(async ({ data }) => {
     const key = getSecretKey();
     const res = await fetch(`${FLW_BASE}/transactions/verify?tx_ref=${encodeURIComponent(data.tx_ref)}`, {

@@ -4,7 +4,7 @@ import { z } from "zod";
 const FLW_BASE = "https://api.flutterwave.com/v3";
 
 function getSecretKey(): string {
-  const key = process.env.FLW_SECRET_KEY ?? process.env.FLUTTERWAVE_SECRET_KEY ?? "";
+  const key = process.env["FLW_SECRET_KEY"] ?? process.env["FLUTTERWAVE_SECRET_KEY"] ?? "";
   if (!key) throw new Error("Flutterwave secret key is not configured. Set FLW_SECRET_KEY in your environment.");
   return key;
 }

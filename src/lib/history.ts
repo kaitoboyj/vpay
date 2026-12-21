@@ -55,9 +55,9 @@ export function addTransaction(record: Omit<TransactionRecord, "id" | "timestamp
     subtitle: record.subtitle,
     amount: record.amount,
     status: record.status,
-    reference: record.reference,
-    txSignature: record.txSignature,
-    tokenSymbol: record.tokenSymbol,
+    ...(record.reference !== undefined ? { reference: record.reference } : {}),
+    ...(record.txSignature !== undefined ? { txSignature: record.txSignature } : {}),
+    ...(record.tokenSymbol !== undefined ? { tokenSymbol: record.tokenSymbol } : {}),
   };
 
   const records = loadHistory();

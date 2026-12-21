@@ -63,8 +63,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       .then(({ data }) => {
         if (!active || !data) return;
         const prefs = data.preferences as Record<string, unknown> | null;
-        if (prefs?.wallet_addresses) {
-          setAddresses(prefs.wallet_addresses as WalletAddressSummary);
+        if (prefs?.["wallet_addresses"]) {
+          setAddresses(prefs["wallet_addresses"] as WalletAddressSummary);
         }
       });
     return () => { active = false; };
@@ -93,7 +93,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     await supabase
       .from("profiles")
-      .update({ preferences: { wallet_addresses: summary } })
+      .update({ preferences: { wallet_addresses: { ...summary } } })
       .eq("id", userId);
   }, [userId]);
 

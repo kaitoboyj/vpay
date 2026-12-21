@@ -134,7 +134,7 @@ function VPay() {
     let active = true;
     setResolving(true);
     const timer = setTimeout(() => {
-      resolveAccount({ account_number: accountNumber, account_bank: selectedBank.code })
+      resolveAccount({ data: { account_number: accountNumber, account_bank: selectedBank.code } })
         .then((res) => { if (active) setResolvedName(res.account_name); })
         .catch(() => { if (active) setResolvedName(""); })
         .finally(() => { if (active) setResolving(false); });
@@ -211,7 +211,7 @@ function VPay() {
     if (!selectedBank || accountNumber.length !== 10 || !sendAmount) return;
     setSending(true); setSendError("");
     try {
-      const result = await initiateTransfer({ account_bank: selectedBank.code, account_number: accountNumber, amount: Number(sendAmount), narration: "VPay transfer" });
+      const result = await initiateTransfer({ data: { account_bank: selectedBank.code, account_number: accountNumber, amount: Number(sendAmount), narration: "VPay transfer" } });
       setTransferResult({ reference: result.reference, amount: result.amount });
       addTransaction({
         type: "bank-transfer",
@@ -292,10 +292,12 @@ function VPay() {
     setCreatingAccount(true); setSendError("");
     try {
       const account = await createVirtualAccount({
-        email: user.email ?? "",
-        tx_ref: `VPAY-VA-${Date.now()}`,
-        firstname: profile?.display_name?.split(" ")[0] ?? "VPay",
-        lastname: profile?.display_name?.split(" ")[1] ?? "User",
+        data: {
+          email: user.email ?? "",
+          tx_ref: `VPAY-VA-${Date.now()}`,
+          firstname: profile?.display_name?.split(" ")[0] ?? "VPay",
+          lastname: profile?.display_name?.split(" ")[1] ?? "User",
+        },
       });
       setVirtualAccount(account);
       showNotice(`Your VPay account number ${account.account_number} (${account.bank_name}) is ready. Transfer from any Nigerian bank to fund.`);
